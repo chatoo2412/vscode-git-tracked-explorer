@@ -9,6 +9,15 @@ export class GitCommand {
      * Check if .git exists in the given directory (no parent traversal).
      */
     static async hasGitRepo(cwd: string): Promise<boolean> {
+        // If GIT_DIR is set, assume it's a git repo (bare or not)
+        if (process.env.GIT_DIR) {
+            try {
+                await this.exec('git rev-parse --is-inside-work-tree', cwd);
+                return true;
+            } catch {
+                return false;
+            }
+        }
         return this.exec('[ -e .git ]', cwd)
             .then(() => true)
             .catch(() => false);
@@ -20,6 +29,10 @@ export class GitCommand {
      */
     static async getGitDir(cwd: string): Promise<string | null> {
         try {
+            if (process.env.GIT_DIR) {
+                // If GIT_DIR is absolute, return as is; else resolve relative to cwd
+                return this.resolveGitDir(process.env.GIT_DIR, cwd);
+            }
             const gitDir = await this.exec('[ -e .git ] && git rev-parse --git-dir', cwd);
             return this.resolveGitDir(gitDir.trim(), cwd);
         } catch {
@@ -33,7 +46,16 @@ export class GitCommand {
      */
     static async listTrackedFiles(cwd: string): Promise<string[]> {
         try {
-            const output = await this.exec('[ -e .git ] && git ls-files', cwd);
+            let output: string;
+            if (process.env.GIT_DIR && process.env.GIT_WORK_TREE) {
+                // For bare repo, do not check for .git, just run git ls-files with env
+                output = await this.exec('git ls-files', cwd, {
+                    GIT_DIR: process.env.GIT_DIR,
+                    GIT_WORK_TREE: process.env.GIT_WORK_TREE
+                });
+            } else {
+                output = await this.exec('[ -e .git ] && git ls-files', cwd);
+            }
             return output
                 .split('\n')
                 .map(line => line.trim())
@@ -47,9 +69,10 @@ export class GitCommand {
      * Execute shell command and return stdout.
      * Follows: "Explicit is better than implicit"
      */
-    private static exec(command: string, cwd: string): Promise<string> {
+    private static exec(command: string, cwd: string, extraEnv?: Record<string, string>): Promise<string> {
         return new Promise((resolve, reject) => {
-            cp.exec(command, { cwd }, (error, stdout, stderr) => {
+            const env = extraEnv ? { ...process.env, ...extraEnv } : process.env;
+            cp.exec(command, { cwd, env }, (error, stdout, stderr) => {
                 if (error) {
                     reject(error);
                 } else {

@@ -2,7 +2,7 @@
   "name": "git-tracked-explorer",
   "displayName": "Git Tracked Explorer",
   "description": "Show only git-tracked files in VS Code explorer",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "publisher": "chatoo2412",
   "author": {
     "name": "Jun Wooram",
